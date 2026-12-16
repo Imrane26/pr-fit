@@ -29,8 +29,8 @@ Une seule commande démarre les trois services dans le même terminal, chaque li
 Pour lancer un seul service : `npm run dev:site`, `npm run dev:coach` ou `npm run dev:repas`.
 La configuration des trois services est dans [`scripts/dev.mjs`](scripts/dev.mjs).
 
-Le site parle **directement** aux deux IA, sans passer par le backend Spring. Sans backend, la connexion
-utilise les comptes de démonstration et le journal est gardé dans le navigateur.
+Le site parle **directement** aux deux IA. Les comptes, les repas, les séances et les salles sont
+enregistrés par le backend Spring (`BACKEND/`, port 8081, base PostgreSQL lancée par Docker), à démarrer à part.
 
 Première installation (une seule fois, Python 3.11) :
 
@@ -48,6 +48,6 @@ Le dossier `FRONTEND/design/` contient les anciennes maquettes (export Google St
 
 ## Points d'attention
 
-- **Modèles de la détection de repas** : ils ne sont pas dans git (environ 450 Mo). Il faut les copier à la main ; voir `DETECTION_REPAS/SmartNutriFit_FoodSeg/CHECKPOINTS.md`.
+- **Modèles de la détection de repas** : ils ne sont pas dans git (environ 450 Mo). Il faut copier les 4 fichiers (clé USB) aux chemins indiqués dans `DETECTION_REPAS/INSTALLATION_MODELES_USB.md`, puis vérifier avec `.venv\Scripts\python verify_model_files.py`.
 - **Modèles de FitMotion** : ils sont fournis dans `FitMotion/models/` et `FitMotion/artifacts/`.
 - **Secrets** : ne jamais committer de fichier `.env` ; seuls les `.env.example` sont suivis.

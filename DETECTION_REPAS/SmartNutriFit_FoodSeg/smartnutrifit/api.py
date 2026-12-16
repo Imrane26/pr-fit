@@ -65,7 +65,8 @@ REQUIRED_WEIGHTS = {
     "yolo": ROOT / "models/yolov8_foodseg/yolov8_foodseg103.pt",
     "vit": ROOT / "models/dish_vit_food101/pytorch_model.bin",
 }
-TRAINED_WEIGHT = ROOT / "training_foodseg/runs/foodseg103_long_50epochs/weights/best.pt"
+# Modèle YOLO entraîné : chemin lu dans config/foodseg_trained.json (fine-tuning 20 époques)
+TRAINED_WEIGHT = ROOT / json.loads((ROOT / "config" / "foodseg_trained.json").read_bytes())["checkpoint"]
 FOODCNN_WEIGHT = FOODCNN_DIR / "best_finetuned_combined_model.pth"
 
 DEVICE = os.environ.get("SMARTNUTRIFIT_DEVICE", "cpu")
@@ -115,7 +116,7 @@ def get_pipeline():
             raise HTTPException(
                 503,
                 detail="Modèles de détection manquants : " + ", ".join(missing)
-                + ". Copiez-les puis relancez le service (voir CHECKPOINTS.md).",
+                + ". Copiez-les puis relancez le service (voir DETECTION_REPAS/INSTALLATION_MODELES_USB.md).",
             )
         from smartnutrifit.recognition import RecognitionPipeline
 

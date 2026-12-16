@@ -23,9 +23,12 @@ public class GymController {
     @GetMapping
     public ResponseEntity<List<GymResponse>> rechercherSalles(
             @RequestParam(required = false) String ville,
-            @RequestParam(required = false) BigDecimal prixMax
+            @RequestParam(required = false) BigDecimal prixMax,
+            @RequestParam(required = false) String equipement,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false, defaultValue = "asc") String direction
     ) {
-        List<GymResponse> gyms = gymService.rechercherSalles(ville, prixMax);
+        List<GymResponse> gyms = gymService.rechercherSalles(ville, prixMax, equipement, sortBy, direction);
         return ResponseEntity.ok(gyms);
     }
 
@@ -40,6 +43,16 @@ public class GymController {
     public ResponseEntity<GymResponse> creerSalle(@Valid @RequestBody GymRequest request) {
         GymResponse response = gymService.creerSalle(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<GymResponse> modifierSalle(
+            @PathVariable Long id,
+            @Valid @RequestBody GymRequest request
+    ) {
+        GymResponse response = gymService.modifierSalle(id, request);
+        return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/{id}")

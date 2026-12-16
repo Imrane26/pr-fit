@@ -12,6 +12,7 @@ import { AuthShell } from "@/components/layout/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
+import { apiErrorMessage } from "@/services";
 import { useToast } from "@/components/ui/toast";
 
 const registerSchema = z
@@ -85,10 +86,7 @@ export default function RegisterPage() {
       router.push("/onboarding");
       router.refresh();
     } catch (err: any) {
-      const msg =
-        err.response?.data?.message ||
-        err.message ||
-        "Une erreur est survenue lors de l'inscription.";
+      const msg = apiErrorMessage(err, "Une erreur est survenue lors de l'inscription.");
       setErrorMessage(msg);
       showToast({
         type: "error",

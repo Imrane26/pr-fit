@@ -9,6 +9,7 @@ export function middleware(request: NextRequest) {
   const isAppRoute =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/nutrition") ||
+    pathname.startsWith("/journal") ||
     pathname.startsWith("/coach") ||
     pathname.startsWith("/profile") ||
     pathname.startsWith("/onboarding");
@@ -44,6 +45,7 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/nutrition/:path*",
+    "/journal/:path*",
     "/coach/:path*",
     "/profile/:path*",
     "/onboarding/:path*",

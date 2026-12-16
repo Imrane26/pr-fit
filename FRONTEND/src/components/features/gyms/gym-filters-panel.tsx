@@ -185,20 +185,6 @@ export function GymFiltersPanel({
         </div>
       </div>
 
-      {/* 6. Ouvert maintenant */}
-      <div className="pt-2 border-t border-border/40">
-        <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-foreground">
-          <input
-            type="checkbox"
-            checked={!!filters.openNow}
-            onChange={(e) => onFilterChange({ openNow: e.target.checked ? true : undefined })}
-            className="rounded border-border text-gym focus:ring-gym h-4 w-4"
-            data-testid="gyms-filter-open-now-checkbox"
-          />
-          <span>Ouvert actuellement</span>
-        </label>
-      </div>
-
       {/* 7. Reset Filters */}
       <div className="pt-4 border-t border-border/40">
         <Button

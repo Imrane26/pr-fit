@@ -20,7 +20,7 @@ export function ProgressBar({
   size = "md",
   className,
 }: ProgressBarProps) {
-  const percentage = Math.min(Math.max(Math.round((value / max) * 100), 0), 100);
+  const percentage = Math.min(Math.max(Math.round((value / (max || 1)) * 100), 0), 100);
 
   const variantStyles = {
     default: "bg-primary",

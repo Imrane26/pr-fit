@@ -3,22 +3,17 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { macroColor, tooltipStyle, useChartColors } from "@/lib/chart-colors";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Flame,
   Dumbbell,
   Utensils,
   Activity,
-  Bell,
   Camera,
   ChevronRight,
   Clock,
   Target,
-  Trophy,
   TrendingUp,
-  CheckCircle2,
-  Info,
-  AlertTriangle,
   Award,
   Calendar,
   Sparkles,
@@ -54,124 +49,6 @@ import { StatCard } from "@/components/ui/stat-card";
 import { MacroRing } from "@/components/ui/macro-ring";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import type { Notification } from "@/types";
-
-// ─── Notifications Dropdown ──────────────────────────────────────
-function NotificationIcon({ type }: { type: Notification["type"] }) {
-  switch (type) {
-    case "achievement":
-      return <Trophy className="h-4 w-4 text-amber-500" />;
-    case "success":
-      return <CheckCircle2 className="h-4 w-4 text-emerald-500" />;
-    case "warning":
-      return <AlertTriangle className="h-4 w-4 text-amber-500" />;
-    default:
-      return <Info className="h-4 w-4 text-blue-500" />;
-  }
-}
-
-function NotificationBell() {
-  const [isOpen, setIsOpen] = useState(false);
-  const queryClient = useQueryClient();
-
-  const { data: notifications = [] } = useQuery({
-    queryKey: ["notifications"],
-    queryFn: () => dashboardApiService.getNotifications(),
-  });
-
-  const markAllRead = useMutation({
-    mutationFn: () => dashboardApiService.markAllNotificationsRead(),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
-    },
-  });
-
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
-  return (
-    <div className="relative">
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card hover:bg-muted transition-colors"
-        aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} non lues)` : ""}`}
-        data-testid="notifications-bell"
-      >
-        <Bell className="h-5 w-5 text-muted-foreground" />
-        {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-lime-400 text-[10px] font-bold text-ink-900 ring-2 ring-background">
-            {unreadCount}
-          </span>
-        )}
-      </button>
-
-      {isOpen && (
-        <>
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 z-40"
-            onClick={() => setIsOpen(false)}
-          />
-          {/* Dropdown */}
-          <div className="absolute right-0 top-12 z-50 w-80 sm:w-96 rounded-2xl border border-border bg-card shadow-xl animate-in fade-in-50 slide-in-from-top-2 duration-200">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <h3 className="text-sm font-bold text-foreground">
-                Notifications
-              </h3>
-              <div className="flex items-center gap-2">
-                {unreadCount > 0 && (
-                  <button
-                    onClick={() => markAllRead.mutate()}
-                    className="text-xs text-primary hover:underline font-medium"
-                  >
-                    Tout marquer lu
-                  </button>
-                )}
-                <button
-                  onClick={() => setIsOpen(false)}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-            <div className="max-h-80 overflow-y-auto divide-y divide-border">
-              {notifications.length === 0 ? (
-                <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
-                  Aucune notification
-                </div>
-              ) : (
-                notifications.map((notif) => (
-                  <div
-                    key={notif.id}
-                    className={`flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/50 ${
-                      !notif.read ? "bg-primary/5" : ""
-                    }`}
-                    data-testid={`notification-${notif.id}`}
-                  >
-                    <div className="mt-0.5 shrink-0">
-                      <NotificationIcon type={notif.type} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-foreground">
-                        {notif.title}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                        {notif.message}
-                      </p>
-                    </div>
-                    {!notif.read && (
-                      <div className="h-2 w-2 rounded-full bg-primary shrink-0 mt-1.5" />
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
 
 // ─── Main Dashboard ──────────────────────────────────────────────
 export default function DashboardPage() {
@@ -179,7 +56,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [period, setPeriod] = useState<"week" | "month">("week");
 
-  const { data: stats, isLoading } = useQuery({
+  const { data: stats, isLoading, isError } = useQuery({
     queryKey: ["dashboard-stats", period],
     queryFn: () => dashboardApiService.getStats(period),
   });
@@ -234,7 +111,6 @@ export default function DashboardPage() {
               Mois
             </button>
           </div>
-          <NotificationBell />
         </div>
       </div>
 
@@ -254,6 +130,12 @@ export default function DashboardPage() {
             <Skeleton className="h-64 rounded-2xl" />
             <Skeleton className="h-64 rounded-2xl" />
           </div>
+        </div>
+      )}
+
+      {isError && (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive" role="alert">
+          Impossible de charger le tableau de bord : le serveur NutriFit (backend) ne répond pas.
         </div>
       )}
 
@@ -281,7 +163,7 @@ export default function DashboardPage() {
               description={
                 stats.weekSessions >= stats.weekSessionsTarget
                   ? "Objectif atteint !"
-                  : "En bonne voie"
+                  : `Encore ${stats.weekSessionsTarget - stats.weekSessions} pour atteindre l'objectif`
               }
               icon={Dumbbell}
               accent="gym"
@@ -294,9 +176,9 @@ export default function DashboardPage() {
               accent="coach"
             />
             <StatCard
-              title="Objectif global"
+              title="Objectif calorique"
               value={`${stats.goalProgress}%`}
-              description="Progression vers votre objectif"
+              description="Respect de l'objectif sur les jours renseignés"
               icon={TrendingUp}
               accent="nutrition"
             />
@@ -378,6 +260,11 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent>
                 <div className="flex flex-col items-center">
+                  {stats.macrosBreakdown.every((m) => m.value === 0) ? (
+                    <div className="flex h-[200px] items-center justify-center text-center text-sm text-muted-foreground">
+                      Aucun repas enregistré aujourd&apos;hui.
+                    </div>
+                  ) : (
                   <ResponsiveContainer width="100%" height={200}>
                     <PieChart>
                       <Pie
@@ -403,6 +290,7 @@ export default function DashboardPage() {
                       />
                     </PieChart>
                   </ResponsiveContainer>
+                  )}
                   <div className="flex items-center gap-4 mt-2">
                     {stats.macrosBreakdown.map((m, i) => (
                       <div key={i} className="flex items-center gap-1.5">
@@ -506,6 +394,27 @@ export default function DashboardPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
+                {stats.exerciseProgress.length < 3 ? (
+                  <div className="flex h-[240px] flex-col justify-center gap-4">
+                    {stats.exerciseProgress.length === 0 ? (
+                      <p className="text-center text-sm text-muted-foreground">
+                        Aucune séance sur la période. Lancez le coach virtuel pour suivre vos progrès.
+                      </p>
+                    ) : (
+                      stats.exerciseProgress.map((e) => (
+                        <div key={e.name} className="space-y-1.5">
+                          <div className="flex justify-between text-sm">
+                            <span className="font-semibold">{e.name}</span>
+                            <span className="text-muted-foreground tabular-nums">
+                              {e.accuracy} % · {e.reps} rép.
+                            </span>
+                          </div>
+                          <ProgressBar value={e.accuracy} max={100} />
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : (
                 <ResponsiveContainer width="100%" height={240}>
                   <RadarChart data={stats.exerciseProgress}>
                     <PolarGrid className="stroke-border" />
@@ -534,6 +443,7 @@ export default function DashboardPage() {
                     />
                   </RadarChart>
                 </ResponsiveContainer>
+                )}
               </CardContent>
             </Card>
           </div>

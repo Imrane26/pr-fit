@@ -115,7 +115,7 @@ export default function HomePage() {
           href="/gyms"
           icon={<Dumbbell className="h-6 w-6" />}
           title="Salles de sport"
-          text="Carte des salles autour de vous, équipements, horaires et avis."
+          text="Carte des salles autour de vous, équipements, tarifs et avis."
           cta="Explorer la carte"
         />
       </section>

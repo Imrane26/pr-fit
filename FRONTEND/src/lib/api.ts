@@ -5,7 +5,7 @@ import axios, {
 } from "axios";
 import { authStorage } from "./auth";
 
-const baseURL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api";
+const baseURL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081/api/v1";
 
 /**
  * Typed Axios instance configured with JWT request interceptor
@@ -38,12 +38,16 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError) => {
     if (error.response && error.response.status === 401) {
+      // Jeton expiré ou invalide : on ferme la session (y compris le cookie lu par le middleware)
+      const hadSession = !!authStorage.getToken();
       authStorage.clear();
-      if (typeof window !== "undefined") {
+      if (typeof window !== "undefined" && hadSession) {
         const currentPath = window.location.pathname;
-        if (currentPath !== "/login") {
-          window.location.href = `/login?redirect=${encodeURIComponent(currentPath)}`;
-        }
+        fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+          if (currentPath !== "/login") {
+            window.location.href = `/login?redirect=${encodeURIComponent(currentPath)}`;
+          }
+        });
       }
     }
     return Promise.reject(error);

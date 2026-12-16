@@ -154,7 +154,7 @@ function GymsContent() {
       {/* Page Header */}
       <PageHeader
         title="Salles de sport"
-        description="Trouvez une salle près de chez vous : équipements, horaires, tarifs et avis."
+        description="Trouvez une salle près de chez vous : équipements, tarifs et avis des membres."
         action={
           <div className="flex items-center gap-2">
             {/* Mobile View Toggle */}

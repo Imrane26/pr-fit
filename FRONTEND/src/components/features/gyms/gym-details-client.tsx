@@ -26,6 +26,7 @@ import { GymReviewsSection } from "@/components/features/gyms/gym-reviews-sectio
 import { gymsApiService } from "@/services/gyms";
 import { computeOpenStatus } from "@/lib/gym-status";
 import { useAuth } from "@/hooks/useAuth";
+import { apiErrorMessage } from "@/services";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -72,28 +73,20 @@ export default function GymDetailsClient({ gymId }: { gymId: string }) {
       gymsApiService.createReview(gymId, payload),
     onSuccess: (newReview) => {
       queryClient.setQueryData(["gym-reviews", gymId], (old: any) => [newReview, ...(old || [])]);
+      // La note moyenne est recalculée par le backend
+      queryClient.invalidateQueries({ queryKey: ["gym", gymId] });
+      queryClient.invalidateQueries({ queryKey: ["gyms"] });
       showToast({
         type: "success",
         title: "Avis publié !",
         description: "Merci pour votre contribution à la communauté NutriFit.",
       });
     },
-    onError: () => {
-      // Fallback optimiste si le backend est hors ligne
-      const mockNew = {
-        id: "rev-opt-" + Date.now(),
-        gymId,
-        userId: user?.id || "u-anon",
-        userName: user?.firstName || user?.name || "Membre",
-        rating: 5,
-        comment: "Votre avis a bien été enregistré en local.",
-        createdAt: "À l'instant",
-      };
-      queryClient.setQueryData(["gym-reviews", gymId], (old: any) => [mockNew, ...(old || [])]);
+    onError: (err) => {
       showToast({
-        type: "success",
-        title: "Avis ajouté",
-        description: "Votre retour d'expérience est maintenant visible.",
+        type: "error",
+        title: "Avis non publié",
+        description: apiErrorMessage(err, "Impossible de publier votre avis."),
       });
     },
   });
@@ -113,7 +106,7 @@ export default function GymDetailsClient({ gymId }: { gymId: string }) {
       showToast({
         type: "error",
         title: "Erreur",
-        description: err.message || "Impossible de supprimer la salle.",
+        description: apiErrorMessage(err, "Impossible de supprimer la salle."),
       });
     },
   });
@@ -171,7 +164,7 @@ export default function GymDetailsClient({ gymId }: { gymId: string }) {
             <span className="text-[11px] font-bold text-rose-500 uppercase px-2 py-0.5 rounded bg-rose-500/10 hidden sm:inline">
               Mode Admin
             </span>
-            <Link href={`/admin/gyms/edit/${gym.id}`}>
+            <Link href={`/admin/gyms?edit=${gym.id}`}>
               <Button
                 variant="outline"
                 size="sm"
@@ -206,7 +199,8 @@ export default function GymDetailsClient({ gymId }: { gymId: string }) {
           images={gym.galleryImages}
           name={gym.name}
         />
-        {/* Open / Closed Badge Computed */}
+        {/* Open / Closed Badge Computed (seulement si les horaires sont connus) */}
+        {gym.openingHours && gym.openingHours.length > 0 && (
         <div className="absolute top-4 left-4 z-10">
           <span
             className={cn(
@@ -221,6 +215,7 @@ export default function GymDetailsClient({ gymId }: { gymId: string }) {
             <span>{openStatus.message}</span>
           </span>
         </div>
+        )}
       </div>
 
       {/* Title & Metadata */}
@@ -272,6 +267,7 @@ export default function GymDetailsClient({ gymId }: { gymId: string }) {
           </section>
 
           {/* Horaires d'ouverture Table */}
+          {gym.openingHours && gym.openingHours.length > 0 && (
           <section className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
               <Clock className="h-5 w-5 text-gym" />
@@ -289,13 +285,14 @@ export default function GymDetailsClient({ gymId }: { gymId: string }) {
               ))}
             </div>
           </section>
+          )}
 
           {/* Reviews List & Submission Form */}
           <GymReviewsSection
             gymId={gym.id}
             reviews={reviews}
             averageRating={gym.rating}
-            totalCount={gym.reviewCount}
+            totalCount={reviews.length}
             isLoadingSubmit={createReviewMutation.isPending}
             onSubmitReview={async (data) => {
               await createReviewMutation.mutateAsync(data);

@@ -9,7 +9,6 @@ import {
   TrendingDown,
   Dumbbell,
   Scale,
-  HeartPulse,
   ArrowRight,
   ArrowLeft,
   Check,
@@ -22,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
+import { apiErrorMessage } from "@/services";
 import { useToast } from "@/components/ui/toast";
 import { FitnessGoal } from "@/types";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,7 @@ const onboardingSchema = z.object({
     .number({ invalid_type_error: "Veuillez entrer un poids valide" })
     .min(30, "Le poids minimum est de 30 kg")
     .max(300, "Veuillez entrer un poids valide en kg"),
-  goal: z.enum(["WEIGHT_LOSS", "MUSCLE_GAIN", "MAINTENANCE", "FITNESS"], {
+  goal: z.enum(["WEIGHT_LOSS", "MUSCLE_GAIN", "MAINTENANCE"], {
     required_error: "Veuillez choisir un objectif principal",
   }),
 });
@@ -71,14 +71,6 @@ const goalsList = [
     icon: Scale,
     color: "text-purple-600 dark:text-purple-400",
     borderActive: "border-tertiary bg-tertiary/5",
-  },
-  {
-    id: "FITNESS" as FitnessGoal,
-    title: "Remise en forme",
-    subtitle: "Endurance cardio, tonus & vitalité générale",
-    icon: HeartPulse,
-    color: "text-amber-600 dark:text-amber-400",
-    borderActive: "border-amber-500 bg-amber-500/5",
   },
 ];
 
@@ -112,40 +104,22 @@ export default function OnboardingPage() {
   const weight = watch("weight");
   const selectedGoal = watch("goal");
 
-  // Calcul dynamique des besoins estimés (Formule Mifflin-St Jeor)
+  // Aperçu des besoins : même calcul que le backend (Mifflin-St Jeor, activité modérée 1,375).
+  // Les objectifs définitifs sont ensuite calculés et renvoyés par le backend (GET /nutrition/my-plan).
   const calculateNeeds = () => {
     const safeWeight = Number(weight) || 70;
     const safeHeight = Number(height) || 175;
     const safeAge = Number(age) || 25;
 
-    // Métabolisme de base (BMR)
-    let bmr = 10 * safeWeight + 6.25 * safeHeight - 5 * safeAge + 5;
-    // Multiplicateur activité modérée (1.4)
-    let tdee = bmr * 1.4;
+    const bmr = 10 * safeWeight + 6.25 * safeHeight - 5 * safeAge + 5;
+    const tdee = Math.round(bmr * 1.375);
+    const delta = selectedGoal === "WEIGHT_LOSS" ? -400 : selectedGoal === "MUSCLE_GAIN" ? 350 : 0;
+    const calories = tdee + delta;
+    const protein = Math.round(safeWeight * 2);
+    const fat = Math.round(safeWeight * 0.9);
+    const carbs = Math.round(Math.max(0, calories - (protein * 4 + fat * 9)) / 4);
 
-    let targetCalories = Math.round(tdee);
-    let protein = Math.round(safeWeight * 2); // 2g/kg
-    let fat = Math.round((targetCalories * 0.25) / 9); // 25% lipides
-    let carbs = Math.max(Math.round((targetCalories - (protein * 4 + fat * 9)) / 4), 50);
-
-    if (selectedGoal === "WEIGHT_LOSS") {
-      targetCalories = Math.round(tdee - 400);
-      protein = Math.round(safeWeight * 2.2);
-      fat = Math.round((targetCalories * 0.25) / 9);
-      carbs = Math.max(Math.round((targetCalories - (protein * 4 + fat * 9)) / 4), 40);
-    } else if (selectedGoal === "MUSCLE_GAIN") {
-      targetCalories = Math.round(tdee + 350);
-      protein = Math.round(safeWeight * 2);
-      fat = Math.round((targetCalories * 0.25) / 9);
-      carbs = Math.max(Math.round((targetCalories - (protein * 4 + fat * 9)) / 4), 60);
-    }
-
-    return {
-      calories: targetCalories,
-      protein,
-      carbs,
-      fat,
-    };
+    return { calories, protein, carbs, fat };
   };
 
   const computedNeeds = calculateNeeds();
@@ -188,7 +162,7 @@ export default function OnboardingPage() {
       router.push("/dashboard");
       router.refresh();
     } catch (err: any) {
-      const msg = err.response?.data?.message || err.message || "Erreur de synchronisation";
+      const msg = apiErrorMessage(err, "Erreur de synchronisation");
       showToast({
         type: "error",
         title: "Échec de sauvegarde",
@@ -377,7 +351,7 @@ export default function OnboardingPage() {
 
             {/* STEP 2: OBJECTIF CARDS */}
             {currentStep === 2 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 animate-in fade-in-50 duration-200">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 animate-in fade-in-50 duration-200">
                 {goalsList.map((g) => {
                   const Icon = g.icon;
                   const isSelected = selectedGoal === g.id;

@@ -169,7 +169,11 @@ export function GymReviewsSection({
                 </div>
                 <div>
                   <h4 className="font-bold text-sm text-foreground">{rev.userName}</h4>
-                  <p className="text-[11px] text-muted-foreground">{rev.createdAt}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {Number.isNaN(Date.parse(rev.createdAt))
+                      ? rev.createdAt
+                      : new Date(rev.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}
+                  </p>
                 </div>
               </div>
 

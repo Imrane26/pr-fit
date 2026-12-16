@@ -4,11 +4,8 @@
 
 export type UserRole = "USER" | "COACH" | "GYM_OWNER" | "ADMIN";
 
-export type FitnessGoal =
-  | "WEIGHT_LOSS"
-  | "MUSCLE_GAIN"
-  | "MAINTENANCE"
-  | "FITNESS";
+/** Objectifs gérés par le backend (PERTE_POIDS, PRISE_MASSE, MAINTIEN) */
+export type FitnessGoal = "WEIGHT_LOSS" | "MUSCLE_GAIN" | "MAINTENANCE";
 
 export interface UserProfile {
   age?: number;
@@ -20,6 +17,10 @@ export interface UserProfile {
   dailyProtein?: number;
   dailyCarbs?: number;
   dailyFat?: number;
+  /** Calculés par le backend (GET /nutrition/my-plan) */
+  bmr?: number;
+  tdee?: number;
+  advice?: string;
 }
 
 export interface User {
@@ -123,6 +124,8 @@ export interface MealLog {
   userId: string;
   mealType: "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK";
   date: string;
+  /** Heure du repas (HH:mm) */
+  time?: string;
   items: FoodItem[];
   totalCalories: number;
   imageUrl?: string;

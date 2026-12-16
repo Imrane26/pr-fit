@@ -2,10 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, Trash2, Activity } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Trash2, Activity, AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
-import { exerciseName } from "@/services/fitmotion";
-import { CoachSessionRecord, deleteCoachSession, loadCoachSessions } from "@/services/coach-history";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
+import { apiErrorMessage } from "@/services";
+import { ApiSeance, coachApiService } from "@/services/coach-history";
 
 function formatDuration(seconds: number) {
   const m = Math.floor(seconds / 60);
@@ -14,12 +17,24 @@ function formatDuration(seconds: number) {
 }
 
 export default function CoachHistoryPage() {
-  const [sessions, setSessions] = React.useState<CoachSessionRecord[] | null>(null);
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
 
-  React.useEffect(() => setSessions(loadCoachSessions()), []);
+  const seancesQuery = useQuery({ queryKey: ["seances"], queryFn: coachApiService.getSeances });
+  const statsQuery = useQuery({ queryKey: ["seances-stats"], queryFn: coachApiService.getStats });
 
-  const totalReps = sessions?.reduce((sum, s) => sum + s.totalReps, 0) ?? 0;
-  const totalMinutes = Math.round((sessions?.reduce((sum, s) => sum + s.durationSeconds, 0) ?? 0) / 60);
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => coachApiService.deleteSeance(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["seances"] });
+      queryClient.invalidateQueries({ queryKey: ["seances-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    onError: (e) => showToast({ type: "error", title: "Suppression impossible", description: apiErrorMessage(e) }),
+  });
+
+  const sessions = seancesQuery.data;
+  const stats = statsQuery.data;
 
   return (
     <div className="flex flex-col gap-6">
@@ -27,15 +42,41 @@ export default function CoachHistoryPage() {
         <ArrowLeft className="h-4 w-4" />
         Retour au coach
       </Link>
-      <PageHeader title="Historique des séances" description="Vos séances avec le coach virtuel, enregistrées sur cet ordinateur." />
+      <PageHeader title="Historique des séances" description="Vos séances avec le coach virtuel, enregistrées sur votre compte." />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Séances" value={sessions?.length ?? 0} />
-        <Stat label="Répétitions" value={totalReps} />
-        <Stat label="Minutes d'entraînement" value={totalMinutes} />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Séances" value={stats?.totalSeances} />
+        <Stat label="Répétitions" value={stats?.totalRepetitions} />
+        <Stat label="Minutes d'entraînement" value={stats ? Math.round(stats.dureeTotaleSecondes / 60) : undefined} />
+        <Stat label="Réussite moyenne" value={stats ? Math.round(stats.tauxReussiteMoyenPourcent) : undefined} suffix=" %" />
       </div>
 
-      {sessions && sessions.length === 0 ? (
+      {stats && stats.erreursFrequentes.length > 0 && (
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <h2 className="flex items-center gap-2 font-display text-base font-bold">
+            <AlertTriangle className="h-4 w-4 text-amber-500" />
+            Erreurs de posture les plus fréquentes
+          </h2>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {stats.erreursFrequentes.slice(0, 6).map((e) => (
+              <li key={e.typeErreur} className="rounded-full bg-muted px-3 py-1.5 text-sm">
+                {e.typeErreur} · <b>{e.totalOccurrences}</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {seancesQuery.isError ? (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive" role="alert">
+          Impossible de charger l&apos;historique : {apiErrorMessage(seancesQuery.error)}
+        </div>
+      ) : seancesQuery.isLoading ? (
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-24 w-full rounded-2xl" />
+          <Skeleton className="h-24 w-full rounded-2xl" />
+        </div>
+      ) : sessions && sessions.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-border bg-card p-12 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-lime-400 text-ink-900">
             <Activity className="h-7 w-7" />
@@ -51,45 +92,12 @@ export default function CoachHistoryPage() {
       ) : (
         <ul className="flex flex-col gap-3">
           {sessions?.map((session) => (
-            <li key={session.id} className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center">
-              <div className="min-w-[180px]">
-                <p className="font-semibold">
-                  {new Date(session.date).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {new Date(session.date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} ·{" "}
-                  {formatDuration(session.durationSeconds)} · {session.mode === "auto" ? "automatique" : "manuel"}
-                </p>
-              </div>
-              <div className="flex flex-1 flex-wrap gap-2">
-                {Object.entries(session.exercises)
-                  .filter(([, reps]) => reps > 0)
-                  .map(([id, reps]) => (
-                    <span key={id} className="rounded-full bg-muted px-3 py-1.5 text-sm">
-                      {exerciseName(id)} · <b>{reps}</b>
-                    </span>
-                  ))}
-              </div>
-              <div className="flex items-center gap-4">
-                <div className="text-right">
-                  <p className="font-display text-2xl font-bold tabular-nums">{session.totalReps}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {session.postureScore !== null ? `posture ${session.postureScore} %` : "répétitions"}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    deleteCoachSession(session.id);
-                    setSessions(loadCoachSessions());
-                  }}
-                  className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-destructive"
-                  aria-label="Supprimer cette séance"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </li>
+            <SessionRow
+              key={session.id}
+              session={session}
+              deleting={deleteMutation.isPending && deleteMutation.variables === session.id}
+              onDelete={() => deleteMutation.mutate(session.id)}
+            />
           ))}
         </ul>
       )}
@@ -97,11 +105,61 @@ export default function CoachHistoryPage() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function SessionRow({ session, deleting, onDelete }: { session: ApiSeance; deleting: boolean; onDelete: () => void }) {
+  const date = new Date(session.dateHeure);
+  return (
+    <li className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center">
+      <div className="min-w-[200px]">
+        <p className="font-semibold capitalize">
+          {date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · {formatDuration(session.dureeSecondes)} ·{" "}
+          {session.source === "IA_CAMERA" ? "caméra" : "manuel"}
+        </p>
+      </div>
+      <div className="flex flex-1 flex-wrap items-center gap-2">
+        <span className="rounded-full bg-muted px-3 py-1.5 text-sm font-semibold">{session.nomExercice}</span>
+        {session.erreursPosture.slice(0, 2).map((e) => (
+          <span key={e.id} className="rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground">
+            {e.typeErreur} ×{e.frequence}
+          </span>
+        ))}
+      </div>
+      <div className="flex items-center gap-4">
+        <div className="text-right">
+          <p className="font-display text-2xl font-bold tabular-nums">
+            {session.repetitionsValides}
+            <span className="text-base text-muted-foreground">/{session.repetitionsTotales}</span>
+          </p>
+          <p className="text-xs text-muted-foreground">rép. valides · {Math.round(session.tauxReussitePourcent)} %</p>
+        </div>
+        <button
+          type="button"
+          onClick={onDelete}
+          disabled={deleting}
+          className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-50"
+          aria-label="Supprimer cette séance"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function Stat({ label, value, suffix = "" }: { label: string; value: number | undefined; suffix?: string }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-5">
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 font-display text-4xl font-bold tabular-nums">{value}</p>
+      {value === undefined ? (
+        <Skeleton className="mt-2 h-10 w-20" />
+      ) : (
+        <p className="mt-1 font-display text-4xl font-bold tabular-nums">
+          {value}
+          {suffix && <span className="text-xl text-muted-foreground">{suffix}</span>}
+        </p>
+      )}
     </div>
   );
 }

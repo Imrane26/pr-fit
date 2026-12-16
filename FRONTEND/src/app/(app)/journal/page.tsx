@@ -95,15 +95,15 @@ export default function JournalPage() {
     });
   };
 
-  // 2. Requête Cibles de l'utilisateur (GET /api/users/me/targets)
-  const { data: targets = { dailyCalories: 1950, dailyProtein: 145, dailyCarbs: 205, dailyFat: 60 } } =
+  // 2. Objectifs calculés par le backend (GET /nutrition/my-plan)
+  const { data: targets = { dailyCalories: 0, dailyProtein: 0, dailyCarbs: 0, dailyFat: 0 } } =
     useQuery<UserTargets>({
       queryKey: ["user-targets"],
       queryFn: nutritionApiService.getUserTargets,
       staleTime: 5 * 60 * 1000,
     });
 
-  // 3. Requête Repas du jour (GET /api/meals?date=YYYY-MM-DD)
+  // 3. Repas du jour (GET /repas, filtrés sur la date choisie)
   const {
     data: meals = [],
     isLoading: isLoadingMeals,
@@ -114,7 +114,7 @@ export default function JournalPage() {
     staleTime: 30 * 1000,
   });
 
-  // 4. Mutation de suppression avec mise à jour optimiste (DELETE /api/meals/{id})
+  // 4. Suppression avec mise à jour optimiste (DELETE /repas/{id})
   const deleteMutation = useMutation({
     mutationFn: (mealId: string) => nutritionApiService.deleteMeal(mealId),
     onMutate: async (mealId) => {
@@ -331,6 +331,12 @@ export default function JournalPage() {
           </div>
         )}
 
+        {isErrorMeals && (
+          <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive" role="alert">
+            Impossible de charger vos repas : le serveur NutriFit (backend) ne répond pas.
+          </div>
+        )}
+
         {/* Empty State */}
         {!isLoadingMeals && !isErrorMeals && meals.length === 0 && (
           <EmptyState
@@ -395,7 +401,7 @@ export default function JournalPage() {
                         </span>
                         <span className="text-xs text-muted-foreground flex items-center gap-1">
                           <Clock className="h-3 w-3" />
-                          <span>{meta.time}</span>
+                          <span>{meal.time ? meal.time.replace(":", "h") : meta.time}</span>
                         </span>
                       </div>
 

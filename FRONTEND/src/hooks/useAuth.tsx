@@ -11,9 +11,9 @@ interface AuthContextType {
   role: UserRole | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (payload: LoginPayload) => Promise<void>;
-  register: (payload: RegisterPayload) => Promise<void>;
-  updateProfile: (profile: UserProfile) => Promise<void>;
+  login: (payload: LoginPayload) => Promise<User>;
+  register: (payload: RegisterPayload) => Promise<User>;
+  updateProfile: (profile: UserProfile & { firstName?: string; lastName?: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -83,32 +83,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     initAuth();
   }, []);
 
+  /** Enregistre le jeton puis charge le profil complet (avec les objectifs nutritionnels du backend) */
+  const openSession = async (token: string, fallbackUser: User) => {
+    authStorage.setToken(token);
+    let fullUser = fallbackUser;
+    try {
+      fullUser = { ...(await authService.getProfile()), profileCompleted: fallbackUser.profileCompleted };
+    } catch {
+      /* le profil de base renvoyé par la connexion suffit */
+    }
+    authStorage.setUser(fullUser);
+    setUser(fullUser);
+    await syncSessionCookie(token, fullUser);
+    return fullUser;
+  };
+
   const login = async (payload: LoginPayload) => {
     const data = await authService.login(payload);
-    const token = data.token || data.accessToken;
-    if (!token) throw new Error("Aucun jeton reçu du serveur.");
-
-    authStorage.setToken(token);
-    if (data.refreshToken) authStorage.setRefreshToken(data.refreshToken);
-    authStorage.setUser(data.user);
-    setUser(data.user);
-
-    await syncSessionCookie(token, data.user);
+    if (!data.token) throw new Error("Aucun jeton reçu du serveur.");
+    return openSession(data.token, data.user);
   };
 
   const register = async (payload: RegisterPayload) => {
     const data = await authService.register(payload);
-    const token = data.token || data.accessToken;
-    if (token) {
-      authStorage.setToken(token);
-      if (data.refreshToken) authStorage.setRefreshToken(data.refreshToken);
-      authStorage.setUser(data.user);
-      setUser(data.user);
-      await syncSessionCookie(token, data.user);
-    }
+    return openSession(data.token, data.user);
   };
 
-  const updateProfile = async (profileData: UserProfile) => {
+  const updateProfile = async (profileData: UserProfile & { firstName?: string; lastName?: string }) => {
     const updatedUser = await authService.updateProfile(profileData);
     setUser(updatedUser);
     authStorage.setUser(updatedUser);

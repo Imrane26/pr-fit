@@ -1,12 +1,16 @@
 package com.example.Smart_NutriFit.controller;
 
+import com.example.Smart_NutriFit.dto.request.UpdateUserProfileRequest;
 import com.example.Smart_NutriFit.dto.response.UserProfileResponse;
 import com.example.Smart_NutriFit.service.UserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -21,6 +25,15 @@ public class UserController {
     public ResponseEntity<UserProfileResponse> getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
         UserProfileResponse profile = userService.getCurrentUserProfile(userDetails.getUsername());
         return ResponseEntity.ok(profile);
+    }
+
+    @PutMapping("/me")
+    public ResponseEntity<UserProfileResponse> updateCurrentUser(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @Valid @RequestBody UpdateUserProfileRequest request
+    ) {
+        UserProfileResponse updatedProfile = userService.updateCurrentUserProfile(userDetails.getUsername(), request);
+        return ResponseEntity.ok(updatedProfile);
     }
 }
 

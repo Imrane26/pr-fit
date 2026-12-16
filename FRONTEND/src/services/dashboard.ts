@@ -1,128 +1,196 @@
 import { apiClient } from "@/lib/api";
-import type { DashboardStats, Notification } from "@/types";
+import type { DashboardStats } from "@/types";
+import { ApiRepas } from "@/services/nutrition";
+import { ApiSeance } from "@/services/coach-history";
 
-// ─── Fallback mock data ───────────────────────────────────────────
-const MOCK_WEEK_STATS: DashboardStats = {
-  todayCalories: 1420,
-  caloriesTarget: 2000,
-  todayProtein: 105,
-  proteinTarget: 140,
-  todayCarbs: 145,
-  carbsTarget: 200,
-  todayFat: 48,
-  fatTarget: 65,
-  weekSessions: 3,
-  weekSessionsTarget: 4,
-  weekValidReps: 68,
-  goalProgress: 72,
-  avgAccuracy: 91,
-  caloriesHistory: [
-    { day: "Lun", consumed: 1850, target: 2000 },
-    { day: "Mar", consumed: 1720, target: 2000 },
-    { day: "Mer", consumed: 2100, target: 2000 },
-    { day: "Jeu", consumed: 1680, target: 2000 },
-    { day: "Ven", consumed: 1920, target: 2000 },
-    { day: "Sam", consumed: 2200, target: 2000 },
-    { day: "Dim", consumed: 1420, target: 2000 },
-  ],
-  macrosBreakdown: [
-    { name: "Protéines", value: 105, color: "#16A34A" },
-    { name: "Glucides", value: 145, color: "#0B5ED7" },
-    { name: "Lipides", value: 48, color: "#6D28D9" },
-  ],
-  sessionsPerWeek: [
-    { week: "S-4", sessions: 2 },
-    { week: "S-3", sessions: 4 },
-    { week: "S-2", sessions: 3 },
-    { week: "S-1", sessions: 5 },
-    { week: "Actuelle", sessions: 3 },
-  ],
-  exerciseProgress: [
-    { name: "Squats", accuracy: 88, reps: 25 },
-    { name: "Pompes", accuracy: 92, reps: 20 },
-    { name: "Planche", accuracy: 95, reps: 0 },
-    { name: "Fentes", accuracy: 85, reps: 16 },
-  ],
-  recentMeals: [
-    { id: "m1", type: "Déjeuner", date: "Aujourd'hui 12:30", calories: 680, items: ["Poulet grillé", "Riz basmati", "Salade verte"] },
-    { id: "m2", type: "Petit-déjeuner", date: "Aujourd'hui 08:15", calories: 420, items: ["Flocons d'avoine", "Banane", "Lait d'amande"] },
-    { id: "m3", type: "Dîner", date: "Hier 19:45", calories: 550, items: ["Saumon", "Quinoa", "Brocoli"] },
-  ],
-  recentSessions: [
-    { id: "sess-1", exerciseName: "Squats", date: "Aujourd'hui", accuracyScore: 88, totalReps: 25, duration: 252 },
-    { id: "sess-2", exerciseName: "Pompes", date: "Hier", accuracyScore: 92, totalReps: 20, duration: 180 },
-    { id: "sess-3", exerciseName: "Planche", date: "Il y a 2 jours", accuracyScore: 95, totalReps: 0, duration: 60 },
-  ],
+/* ─── Format du backend (GET /api/v1/dashboard/summary) ─────────── */
+
+interface ApiDashboardSummary {
+  prenom: string;
+  nutrition: {
+    caloriesConsommeesAujourdhui: number;
+    objectifCalories: number;
+    caloriesRestantes: number;
+    pourcentageCalories: number;
+    proteinesAujourdhui: number;
+    objectifProteines: number;
+    glucidesAujourdhui: number;
+    objectifGlucides: number;
+    lipidesAujourdhui: number;
+    objectifLipides: number;
+  };
+  sport: {
+    seancesCetteSemaine: number;
+    dureeTotaleSemaineSecondes: number;
+    repetitionsTotalesSemaine: number;
+    tauxReussiteMoyenSemainePourcent: number;
+  };
+  dernieresActivites: Array<{ type: string; id: number; titre: string; dateHeure: string }>;
+}
+
+/** Objectif d'entraînement affiché sur le tableau de bord */
+export const SESSIONS_PER_WEEK_TARGET = 4;
+
+const TYPE_LABEL: Record<ApiRepas["typeRepas"], string> = {
+  PETIT_DEJEUNER: "Petit-déjeuner",
+  DEJEUNER: "Déjeuner",
+  DINER: "Dîner",
+  COLLATION: "Collation",
 };
 
-const MOCK_MONTH_STATS: DashboardStats = {
-  ...MOCK_WEEK_STATS,
-  weekSessions: 14,
-  weekSessionsTarget: 16,
-  weekValidReps: 280,
-  goalProgress: 78,
-  avgAccuracy: 89,
-  caloriesHistory: [
-    { day: "S1", consumed: 1800, target: 2000 },
-    { day: "S2", consumed: 1900, target: 2000 },
-    { day: "S3", consumed: 1750, target: 2000 },
-    { day: "S4", consumed: 2050, target: 2000 },
-  ],
-  sessionsPerWeek: [
-    { week: "S1", sessions: 3 },
-    { week: "S2", sessions: 4 },
-    { week: "S3", sessions: 3 },
-    { week: "S4", sessions: 4 },
-  ],
+const DAY_MS = 24 * 60 * 60 * 1000;
+const pad = (n: number) => String(n).padStart(2, "0");
+const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+/** Lundi de la semaine de d */
+const startOfWeek = (d: Date) => {
+  const s = startOfDay(d);
+  s.setDate(s.getDate() - ((s.getDay() + 6) % 7));
+  return s;
 };
 
-const MOCK_NOTIFICATIONS: Notification[] = [
-  { id: "n1", type: "achievement", title: "Nouveau record !", message: "Vous avez atteint 30 squats valides en une séance.", read: false, createdAt: "2026-11-14T10:30:00Z" },
-  { id: "n2", type: "info", title: "Objectif quotidien", message: "Il vous reste 580 kcal à consommer aujourd'hui.", read: false, createdAt: "2026-11-14T08:00:00Z" },
-  { id: "n3", type: "success", title: "Séance terminée", message: "Votre séance de pompes a été enregistrée avec 92% de réussite.", read: true, createdAt: "2026-11-13T15:30:00Z" },
-  { id: "n4", type: "warning", title: "Rappel", message: "Vous n'avez pas enregistré de repas depuis hier soir.", read: true, createdAt: "2026-11-13T12:00:00Z" },
-];
+function relativeDay(date: Date): string {
+  const diff = Math.round((startOfDay(new Date()).getTime() - startOfDay(date).getTime()) / DAY_MS);
+  const time = date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (diff === 0) return `Aujourd'hui ${time}`;
+  if (diff === 1) return `Hier ${time}`;
+  if (diff < 7) return `Il y a ${diff} jours`;
+  return date.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
 
-// ─── API Service ──────────────────────────────────────────────────
+const round = (n: number) => Math.round(n);
+
+function buildStats(
+  summary: ApiDashboardSummary,
+  repas: ApiRepas[],
+  seances: ApiSeance[],
+  period: "week" | "month"
+): DashboardStats {
+  const now = new Date();
+  const today = startOfDay(now);
+  const n = summary.nutrition;
+  const target = n.objectifCalories || 0;
+
+  // Calories par jour
+  const caloriesByDay = new Map<string, number>();
+  for (const r of repas) {
+    const key = r.dateHeure.slice(0, 10);
+    caloriesByDay.set(key, (caloriesByDay.get(key) ?? 0) + r.totalCalories);
+  }
+
+  let caloriesHistory: DashboardStats["caloriesHistory"];
+  if (period === "week") {
+    caloriesHistory = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(today.getTime() - (6 - i) * DAY_MS);
+      const label = d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "");
+      return { day: label.charAt(0).toUpperCase() + label.slice(1), consumed: round(caloriesByDay.get(dayKey(d)) ?? 0), target };
+    });
+  } else {
+    // Moyenne quotidienne (jours avec repas) sur les 4 dernières semaines
+    caloriesHistory = Array.from({ length: 4 }, (_, i) => {
+      const end = new Date(today.getTime() - (3 - i) * 7 * DAY_MS);
+      const values: number[] = [];
+      for (let k = 0; k < 7; k++) {
+        const v = caloriesByDay.get(dayKey(new Date(end.getTime() - k * DAY_MS)));
+        if (v) values.push(v);
+      }
+      const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+      return { day: i === 3 ? "Cette sem." : `S-${3 - i}`, consumed: round(avg), target };
+    });
+  }
+
+  // Séances sur la période
+  const periodStart = period === "week" ? startOfWeek(now) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const periodSeances = seances.filter((s) => new Date(s.dateHeure) >= periodStart);
+  const validReps = periodSeances.reduce((sum, s) => sum + s.repetitionsValides, 0);
+  const avgAccuracy = periodSeances.length
+    ? periodSeances.reduce((sum, s) => sum + s.tauxReussitePourcent, 0) / periodSeances.length
+    : 0;
+
+  // Séances par semaine (5 dernières semaines)
+  const thisWeek = startOfWeek(now);
+  const sessionsPerWeek = Array.from({ length: 5 }, (_, i) => {
+    const start = new Date(thisWeek.getTime() - (4 - i) * 7 * DAY_MS);
+    const end = new Date(start.getTime() + 7 * DAY_MS);
+    const count = seances.filter((s) => {
+      const d = new Date(s.dateHeure);
+      return d >= start && d < end;
+    }).length;
+    return { week: i === 4 ? "Actuelle" : `S-${4 - i}`, sessions: count };
+  });
+
+  // Progression par exercice (période)
+  const byExercise = new Map<string, { reps: number; acc: number; count: number }>();
+  for (const s of periodSeances) {
+    const e = byExercise.get(s.nomExercice) ?? { reps: 0, acc: 0, count: 0 };
+    e.reps += s.repetitionsTotales;
+    e.acc += s.tauxReussitePourcent;
+    e.count += 1;
+    byExercise.set(s.nomExercice, e);
+  }
+  const exerciseProgress = Array.from(byExercise.entries()).map(([name, e]) => ({
+    name,
+    accuracy: round(e.acc / e.count),
+    reps: e.reps,
+  }));
+
+  // Respect de l'objectif calorique sur les jours renseignés de la période
+  const periodDays = period === "week" ? 7 : 30;
+  const adherence: number[] = [];
+  for (let k = 0; k < periodDays; k++) {
+    const v = caloriesByDay.get(dayKey(new Date(today.getTime() - k * DAY_MS)));
+    if (v && target) adherence.push(Math.min(v / target, target / v));
+  }
+  const goalProgress = adherence.length ? round((adherence.reduce((a, b) => a + b, 0) / adherence.length) * 100) : 0;
+
+  return {
+    todayCalories: round(n.caloriesConsommeesAujourdhui),
+    caloriesTarget: target,
+    todayProtein: round(n.proteinesAujourdhui),
+    proteinTarget: n.objectifProteines,
+    todayCarbs: round(n.glucidesAujourdhui),
+    carbsTarget: n.objectifGlucides,
+    todayFat: round(n.lipidesAujourdhui),
+    fatTarget: n.objectifLipides,
+    weekSessions: periodSeances.length,
+    weekSessionsTarget: period === "week" ? SESSIONS_PER_WEEK_TARGET : SESSIONS_PER_WEEK_TARGET * 4,
+    weekValidReps: validReps,
+    goalProgress,
+    avgAccuracy: round(avgAccuracy),
+    caloriesHistory,
+    macrosBreakdown: [
+      { name: "Protéines", value: round(n.proteinesAujourdhui), color: "#16A34A" },
+      { name: "Glucides", value: round(n.glucidesAujourdhui), color: "#0B5ED7" },
+      { name: "Lipides", value: round(n.lipidesAujourdhui), color: "#6D28D9" },
+    ],
+    sessionsPerWeek,
+    exerciseProgress,
+    recentMeals: repas.slice(0, 3).map((r) => ({
+      id: String(r.id),
+      type: TYPE_LABEL[r.typeRepas],
+      date: relativeDay(new Date(r.dateHeure)),
+      calories: round(r.totalCalories),
+      items: r.lignes.map((l) => l.nomAliment),
+    })),
+    recentSessions: seances.slice(0, 3).map((s) => ({
+      id: String(s.id),
+      exerciseName: s.nomExercice,
+      date: relativeDay(new Date(s.dateHeure)),
+      accuracyScore: round(s.tauxReussitePourcent),
+      totalReps: s.repetitionsTotales,
+      duration: s.dureeSecondes,
+    })),
+  };
+}
+
 export const dashboardApiService = {
-  /** GET /api/stats/me?period=week|month */
+  /** Tableau de bord : GET /dashboard/summary + historique des repas et des séances */
   getStats: async (period: "week" | "month" = "week"): Promise<DashboardStats> => {
-    try {
-      const response = await apiClient.get<DashboardStats>("/stats/me", {
-        params: { period },
-      });
-      return response.data;
-    } catch {
-      return period === "month" ? MOCK_MONTH_STATS : MOCK_WEEK_STATS;
-    }
-  },
-
-  /** GET /api/notifications */
-  getNotifications: async (): Promise<Notification[]> => {
-    try {
-      const response = await apiClient.get<Notification[]>("/notifications");
-      return response.data;
-    } catch {
-      return MOCK_NOTIFICATIONS;
-    }
-  },
-
-  /** PUT /api/notifications/:id/read */
-  markNotificationRead: async (id: string): Promise<void> => {
-    try {
-      await apiClient.put(`/notifications/${id}/read`);
-    } catch {
-      // Silently fail for fallback
-    }
-  },
-
-  /** PUT /api/notifications/read-all */
-  markAllNotificationsRead: async (): Promise<void> => {
-    try {
-      await apiClient.put("/notifications/read-all");
-    } catch {
-      // Silently fail for fallback
-    }
+    const [summary, repas, seances] = await Promise.all([
+      apiClient.get<ApiDashboardSummary>("/dashboard/summary"),
+      apiClient.get<ApiRepas[]>("/repas"),
+      apiClient.get<ApiSeance[]>("/seances"),
+    ]);
+    return buildStats(summary.data, repas.data, seances.data, period);
   },
 };
-

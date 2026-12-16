@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
+import { apiErrorMessage } from "@/services";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -51,7 +52,7 @@ const DEMO_ACCOUNTS = [
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectPath = searchParams.get("redirect") || "/dashboard";
+  const redirectParam = searchParams.get("redirect");
 
   const { login } = useAuth();
   const { showToast } = useToast();
@@ -73,22 +74,23 @@ function LoginForm() {
   });
 
 
-  const onSubmit = async (data: LoginFormData, target: string = redirectPath) => {
+  const onSubmit = async (data: LoginFormData, target?: string) => {
     setErrorMessage(null);
     try {
-      await login(data);
+      const loggedUser = await login(data);
       showToast({
         type: "success",
         title: "Connexion réussie",
         description: "Ravi de vous revoir sur NutriFit !",
       });
-      router.push(target);
+      router.push(target || redirectParam || (loggedUser.role === "ADMIN" ? "/admin" : "/dashboard"));
       router.refresh();
     } catch (err: any) {
+      const status = err?.response?.status;
       const msg =
-        err.response?.data?.message ||
-        err.message ||
-        "Identifiants incorrects. Veuillez réessayer.";
+        status === 401 || status === 403
+          ? "Adresse e-mail ou mot de passe incorrect."
+          : apiErrorMessage(err, "Identifiants incorrects. Veuillez réessayer.");
       setErrorMessage(msg);
       showToast({
         type: "error",
@@ -154,12 +156,6 @@ function LoginForm() {
               <label htmlFor="password" className="text-xs font-semibold text-foreground">
                 Mot de passe
               </label>
-              <Link
-                href="/forgot-password"
-                className="text-xs text-primary hover:underline font-medium"
-              >
-                Mot de passe oublié ?
-              </Link>
             </div>
             <div className="relative">
               <Lock className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none" />

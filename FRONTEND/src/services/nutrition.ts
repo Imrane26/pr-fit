@@ -1,9 +1,14 @@
 import { apiClient } from "@/lib/api";
 import { MealLog } from "@/types";
 
+type MealType = MealLog["mealType"];
+type ApiTypeRepas = "PETIT_DEJEUNER" | "DEJEUNER" | "DINER" | "COLLATION";
+
 export interface CreateMealPayload {
-  date: string;
-  mealType: "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK";
+  date: string; // YYYY-MM-DD
+  mealType: MealType;
+  /** IA = repas reconnu sur une photo, MANUEL = saisie avec les références Ciqual */
+  source?: "IA" | "MANUEL";
   items: Array<{
     name: string;
     calories: number;
@@ -11,6 +16,8 @@ export interface CreateMealPayload {
     carbs: number;
     fat: number;
     quantityInGrams: number;
+    /** Confiance de la détection (0 à 1) */
+    confidence?: number;
   }>;
   imageUrl?: string;
 }
@@ -22,107 +29,135 @@ export interface UserTargets {
   dailyFat: number;
 }
 
-/* ---------------------------------------------------------------------
-   Tant que le backend n'a pas d'endpoint /meals, les repas sont gardés
-   dans le navigateur. Si le backend répond, c'est lui qui est utilisé.
-   --------------------------------------------------------------------- */
-const LOCAL_KEY = "nutrifit_meals";
+/* ─── Format du backend (/api/v1/repas) ─────────────────────────── */
 
-function readLocal(): MealLog[] | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(LOCAL_KEY);
-    return raw ? (JSON.parse(raw) as MealLog[]) : null;
-  } catch {
-    return null;
-  }
+interface ApiLigneRepas {
+  id: number;
+  alimentId: number;
+  nomAliment: string;
+  portionGrammes: number;
+  indiceConfianceIA: number | null;
+  calories: number;
+  proteines: number;
+  glucides: number;
+  lipides: number;
 }
 
-function writeLocal(meals: MealLog[]) {
-  window.localStorage.setItem(LOCAL_KEY, JSON.stringify(meals));
+export interface ApiRepas {
+  id: number;
+  dateHeure: string;
+  typeRepas: ApiTypeRepas;
+  source: "MANUEL" | "IA";
+  totalCalories: number;
+  totalProteines: number;
+  totalGlucides: number;
+  totalLipides: number;
+  lignes: ApiLigneRepas[];
 }
 
-export const nutritionApiService = {
-  // Repas d'une date (GET /api/meals?date=YYYY-MM-DD)
-  getMealsByDate: async (date: string): Promise<MealLog[]> => {
-    try {
-      const response = await apiClient.get<MealLog[]>("/meals", { params: { date }, timeout: 3000 });
-      return response.data;
-    } catch {
-      const local = readLocal();
-      // Aucun repas enregistré pour l'instant : on montre un exemple
-      if (local === null) return getDemoMeals(date);
-      return local.filter((meal) => meal.date === date);
-    }
-  },
-
-  // Cibles personnalisées (GET /api/users/me/targets)
-  getUserTargets: async (): Promise<UserTargets> => {
-    try {
-      const response = await apiClient.get<UserTargets>("/users/me/targets", { timeout: 3000 });
-      return response.data;
-    } catch {
-      return { dailyCalories: 2300, dailyProtein: 140, dailyCarbs: 250, dailyFat: 70 };
-    }
-  },
-
-  // Supprimer un repas (DELETE /api/meals/{id})
-  deleteMeal: async (id: string): Promise<void> => {
-    try {
-      await apiClient.delete(`/meals/${id}`, { timeout: 3000 });
-    } catch {
-      const local = readLocal() ?? [];
-      writeLocal(local.filter((meal) => meal.id !== id));
-    }
-  },
-
-  // Enregistrer un repas dans le journal (POST /api/meals)
-  saveMeal: async (payload: CreateMealPayload): Promise<MealLog> => {
-    try {
-      const response = await apiClient.post<MealLog>("/meals", payload, { timeout: 3000 });
-      return response.data;
-    } catch {
-      const meal: MealLog = {
-        id: "meal-" + Date.now(),
-        userId: "local",
-        mealType: payload.mealType,
-        date: payload.date,
-        items: payload.items.map((item, index) => ({ id: `item-${Date.now()}-${index}`, ...item })),
-        totalCalories: Math.round(payload.items.reduce((sum, item) => sum + item.calories, 0)),
-        imageUrl: payload.imageUrl,
-      };
-      writeLocal([...(readLocal() ?? []), meal]);
-      return meal;
-    }
-  },
+const TYPE_TO_API: Record<MealType, ApiTypeRepas> = {
+  BREAKFAST: "PETIT_DEJEUNER",
+  LUNCH: "DEJEUNER",
+  DINNER: "DINER",
+  SNACK: "COLLATION",
 };
 
-// Exemple affiché tant qu'aucun repas n'a été enregistré
-function getDemoMeals(date: string): MealLog[] {
-  return [
-    {
-      id: "demo-1",
-      userId: "demo",
-      mealType: "BREAKFAST",
-      date,
-      totalCalories: 450,
-      items: [
-        { id: "d-1", name: "Flocons d'avoine et lait d'amande", calories: 250, protein: 12, carbs: 42, fat: 5, quantityInGrams: 80 },
-        { id: "d-2", name: "Banane et myrtilles", calories: 120, protein: 2, carbs: 28, fat: 0.5, quantityInGrams: 150 },
-        { id: "d-3", name: "Amandes effilées", calories: 80, protein: 3, carbs: 2, fat: 7, quantityInGrams: 15 },
-      ],
-    },
-    {
-      id: "demo-2",
-      userId: "demo",
-      mealType: "LUNCH",
-      date,
-      totalCalories: 640,
-      items: [
-        { id: "d-4", name: "Blanc de poulet grillé", calories: 248, protein: 46, carbs: 0, fat: 5, quantityInGrams: 150 },
-        { id: "d-5", name: "Riz basmati cuit", calories: 234, protein: 5, carbs: 51, fat: 1, quantityInGrams: 180 },
-        { id: "d-6", name: "Brocolis vapeur", calories: 158, protein: 3, carbs: 11, fat: 12, quantityInGrams: 110 },
-      ],
-    },
-  ];
+const TYPE_FROM_API: Record<ApiTypeRepas, MealType> = {
+  PETIT_DEJEUNER: "BREAKFAST",
+  DEJEUNER: "LUNCH",
+  DINER: "DINNER",
+  COLLATION: "SNACK",
+};
+
+export function mapRepas(repas: ApiRepas): MealLog {
+  return {
+    id: String(repas.id),
+    userId: "",
+    mealType: TYPE_FROM_API[repas.typeRepas],
+    date: repas.dateHeure.slice(0, 10),
+    time: repas.dateHeure.slice(11, 16),
+    items: repas.lignes.map((l) => ({
+      id: String(l.id),
+      name: l.nomAliment,
+      calories: l.calories,
+      protein: l.proteines,
+      carbs: l.glucides,
+      fat: l.lipides,
+      quantityInGrams: l.portionGrammes,
+    })),
+    totalCalories: Math.round(repas.totalCalories),
+  };
 }
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Date et heure locales au format attendu par le backend (LocalDateTime, sans fuseau) */
+function localDateTime(date: string): string {
+  const now = new Date();
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  return `${date}T${time}`;
+}
+
+/** Valeur pour 100 g à partir de la valeur d'une portion */
+const per100 = (value: number, grams: number) => Math.round(((value * 100) / grams) * 100) / 100;
+
+export const nutritionApiService = {
+  /** Tous les repas de l'utilisateur, du plus récent au plus ancien (GET /repas) */
+  getMeals: async (): Promise<MealLog[]> => {
+    const { data } = await apiClient.get<ApiRepas[]>("/repas");
+    return data.map(mapRepas);
+  },
+
+  /** Repas d'une date (YYYY-MM-DD) */
+  getMealsByDate: async (date: string): Promise<MealLog[]> => {
+    const meals = await nutritionApiService.getMeals();
+    return meals.filter((meal) => meal.date === date);
+  },
+
+  /** Objectifs calculés par le backend (GET /nutrition/my-plan) */
+  getUserTargets: async (): Promise<UserTargets> => {
+    const { data } = await apiClient.get<{
+      targetCalories: number;
+      targetProteins: number;
+      targetCarbs: number;
+      targetFats: number;
+    }>("/nutrition/my-plan");
+    return {
+      dailyCalories: data.targetCalories,
+      dailyProtein: data.targetProteins,
+      dailyCarbs: data.targetCarbs,
+      dailyFat: data.targetFats,
+    };
+  },
+
+  /** DELETE /repas/{id} */
+  deleteMeal: async (id: string): Promise<void> => {
+    await apiClient.delete(`/repas/${id}`);
+  },
+
+  /**
+   * Enregistre un repas (POST /repas/ia-detection).
+   * Chaque aliment est envoyé avec ses valeurs Ciqual pour 100 g : le backend retrouve l'aliment
+   * par son nom ou le crée, puis calcule lui-même les totaux du repas.
+   */
+  saveMeal: async (payload: CreateMealPayload): Promise<MealLog> => {
+    const alimentsDetectes = payload.items
+      .filter((item) => item.quantityInGrams > 0)
+      .map((item) => ({
+        nomAliment: item.name,
+        portionGrammes: item.quantityInGrams,
+        indiceConfianceIA: Math.min(1, Math.max(0, item.confidence ?? 1)),
+        caloriesPour100g: per100(item.calories, item.quantityInGrams),
+        proteinesPour100g: per100(item.protein, item.quantityInGrams),
+        glucidesPour100g: per100(item.carbs, item.quantityInGrams),
+        lipidesPour100g: per100(item.fat, item.quantityInGrams),
+      }));
+    const { data } = await apiClient.post<ApiRepas>("/repas/ia-detection", {
+      dateHeure: localDateTime(payload.date),
+      typeRepas: TYPE_TO_API[payload.mealType],
+      source: payload.source ?? "IA",
+      alimentsDetectes,
+    });
+    return mapRepas(data);
+  },
+};

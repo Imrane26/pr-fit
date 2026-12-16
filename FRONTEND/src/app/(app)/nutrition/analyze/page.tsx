@@ -29,6 +29,7 @@ import {
   Portion,
 } from "@/services/meal-detection";
 import { nutritionApiService, CreateMealPayload } from "@/services/nutrition";
+import { apiErrorMessage } from "@/services";
 
 type Mode = "photo" | "manual";
 type MealType = CreateMealPayload["mealType"];
@@ -221,15 +222,21 @@ export default function AnalyzeMealPage() {
         carbs: round(p.nutrients!.carbs_g),
         fat: round(p.nutrients!.fat_g),
         quantityInGrams: Math.round(p.grams ?? 0),
+        confidence: p.score ?? 1,
       }));
     if (!items.length) {
       setError("Aucun aliment calculé à enregistrer. Complétez les aliments et les poids.");
       return;
     }
     setBusy("save");
-    await nutritionApiService.saveMeal({ date: todayIso(), mealType, items });
-    setBusy(null);
-    router.push("/journal");
+    try {
+      await nutritionApiService.saveMeal({ date: todayIso(), mealType, items, source: "IA" });
+      router.push("/journal");
+    } catch (e) {
+      setError(apiErrorMessage(e, "L'enregistrement du repas a échoué."));
+    } finally {
+      setBusy(null);
+    }
   };
 
   const unavailable = healthError !== null || (health !== null && !health.ready);
@@ -654,8 +661,12 @@ function ManualCalculator({
       setError("Choisissez une référence Ciqual et un poids pour chaque aliment.");
       return;
     }
-    await nutritionApiService.saveMeal({ date: todayIso(), mealType, items });
-    onSaved();
+    try {
+      await nutritionApiService.saveMeal({ date: todayIso(), mealType, items, source: "MANUEL" });
+      onSaved();
+    } catch (e) {
+      setError(apiErrorMessage(e, "L'enregistrement du repas a échoué."));
+    }
   };
 
   return (

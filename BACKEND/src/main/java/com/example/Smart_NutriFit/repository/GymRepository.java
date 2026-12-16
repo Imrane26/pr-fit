@@ -2,6 +2,7 @@ package com.example.Smart_NutriFit.repository;
 
 import com.example.Smart_NutriFit.entity.Gym;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -10,7 +11,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Repository
-public interface GymRepository extends JpaRepository<Gym, Long> {
+public interface GymRepository extends JpaRepository<Gym, Long>, JpaSpecificationExecutor<Gym> {
 
     List<Gym> findByVilleAndPrixMensuelLessThanEqual(String ville, BigDecimal prixMax);
 

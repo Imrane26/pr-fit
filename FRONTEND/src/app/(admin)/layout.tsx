@@ -8,12 +8,12 @@ import {
   Users,
   Dumbbell,
   BarChart3,
-  Settings,
   ArrowLeft,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
+import { apiClient } from "@/lib/api";
 
 const adminNavItems = [
   {
@@ -27,16 +27,42 @@ const adminNavItems = [
     icon: Users,
   },
   {
-    label: "Gestion Salles",
+    label: "Salles de sport",
     href: "/admin/gyms",
     icon: Dumbbell,
   },
-  {
-    label: "Paramètres Système",
-    href: "/admin/settings",
-    icon: Settings,
-  },
 ];
+
+/** Indique si l'API Spring répond réellement */
+function BackendStatus() {
+  const [online, setOnline] = React.useState<boolean | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    const check = () =>
+      apiClient
+        .get("/gyms", { timeout: 5000 })
+        .then(() => alive && setOnline(true))
+        .catch(() => alive && setOnline(false));
+    check();
+    const id = window.setInterval(check, 30000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, []);
+  if (online === null) return null;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-medium",
+        online ? "bg-emerald-950/60 text-emerald-400 border-emerald-800" : "bg-rose-950/60 text-rose-300 border-rose-800"
+      )}
+    >
+      <span className={cn("h-1.5 w-1.5 rounded-full", online ? "bg-emerald-400" : "bg-rose-400")} />
+      {online ? "Backend connecté" : "Backend injoignable"}
+    </span>
+  );
+}
 
 export default function AdminLayout({
   children,
@@ -114,7 +140,7 @@ export default function AdminLayout({
               <p className="text-xs font-medium text-slate-200 truncate">
                 {user ? `${user.firstName} ${user.lastName}` : "Administrateur"}
               </p>
-              <p className="text-[10px] text-rose-400 font-semibold uppercase">Superadmin</p>
+              <p className="text-[10px] text-rose-400 font-semibold uppercase">Administrateur</p>
             </div>
           </div>
 
@@ -136,12 +162,11 @@ export default function AdminLayout({
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span>Admin</span>
             <span>/</span>
-            <span className="text-slate-200 font-medium">Panneau de contrôle</span>
+            <span className="text-slate-200 font-medium">
+              {adminNavItems.find((i) => i.href === pathname)?.label ?? "Panneau de contrôle"}
+            </span>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/60 text-emerald-400 border border-emerald-800 text-[11px] font-medium">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            Gateway & Services IA Actifs
-          </span>
+          <BackendStatus />
         </header>
 
         <main className="p-8 max-w-7xl mx-auto">{children}</main>

@@ -8,9 +8,17 @@ import java.util.List;
 
 public interface GymService {
 
-    List<GymResponse> rechercherSalles(String ville, BigDecimal prixMax);
+    List<GymResponse> rechercherSalles(
+            String ville,
+            BigDecimal prixMax,
+            String equipement,
+            String sortBy,
+            String direction
+    );
 
     GymResponse creerSalle(GymRequest request);
+
+    GymResponse modifierSalle(Long id, GymRequest request);
 
     GymResponse getSalleById(Long id);
 

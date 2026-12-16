@@ -13,7 +13,8 @@ import {
   FrameResult,
   WorkoutMetrics,
 } from "@/services/fitmotion";
-import { saveCoachSession, CoachSessionRecord } from "@/services/coach-history";
+import { coachApiService, CoachSessionRecord } from "@/services/coach-history";
+import { apiErrorMessage } from "@/services";
 
 type Phase = "setup" | "running" | "finished";
 
@@ -46,6 +47,8 @@ export default function CoachPage() {
   const pausedMsRef = React.useRef(0);
   const pauseStartRef = React.useRef<number | null>(null);
   const postureRef = React.useRef({ ok: 0, total: 0 });
+  const postureErrorsRef = React.useRef<Record<string, number>>({});
+  const [saveState, setSaveState] = React.useState<SaveState>({ status: "idle" });
   const doneTotalsRef = React.useRef<Record<string, number>>({});
 
   const [phase, setPhase] = React.useState<Phase>("setup");
@@ -143,6 +146,11 @@ export default function CoachPage() {
             if (result.pose_detected && result.form_feedback?.supported) {
               postureRef.current.total += 1;
               if (result.form_feedback.posture_valid) postureRef.current.ok += 1;
+              else {
+                for (const err of result.form_feedback.errors ?? []) {
+                  postureErrorsRef.current[err] = (postureErrorsRef.current[err] ?? 0) + 1;
+                }
+              }
             }
             if (result.metrics.session_complete) {
               loopRef.current = false;
@@ -194,6 +202,7 @@ export default function CoachPage() {
     try {
       doneTotalsRef.current = {};
       postureRef.current = { ok: 0, total: 0 };
+      postureErrorsRef.current = {};
       pausedMsRef.current = 0;
       pauseStartRef.current = null;
       pausedRef.current = false;
@@ -262,10 +271,22 @@ export default function CoachPage() {
       mode: manualRef.current ? "manual" : "auto",
       exercises: totals,
       postureScore: posture.total ? Math.round((posture.ok / posture.total) * 100) : null,
+      postureErrors: { ...postureErrorsRef.current },
     };
-    if (record.totalReps > 0 || record.durationSeconds > 10) saveCoachSession(record);
     setSummary(record);
     setPhase("finished");
+    // Enregistrement de la séance dans le backend (POST /seances)
+    if (record.totalReps > 0 || record.durationSeconds > 10) {
+      setSaveState({ status: "saving" });
+      try {
+        const count = await coachApiService.saveSession(record, manualRef.current);
+        setSaveState(count > 0 ? { status: "saved" } : { status: "skipped" });
+      } catch (e) {
+        setSaveState({ status: "error", message: apiErrorMessage(e, "La séance n'a pas pu être enregistrée.") });
+      }
+    } else {
+      setSaveState({ status: "skipped" });
+    }
   };
 
   const elapsedNow = () => {
@@ -399,7 +420,7 @@ export default function CoachPage() {
               </div>
             </>
           ) : phase === "finished" && summary ? (
-            <SessionSummary record={summary} onRestart={() => setPhase("setup")} />
+            <SessionSummary record={summary} saveState={saveState} onRestart={() => setPhase("setup")} />
           ) : (
             <div className="flex h-full min-h-[360px] flex-col items-center justify-center gap-4 p-8 text-center text-white lg:min-h-[560px]">
               <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-lime-400 text-ink-900">
@@ -559,7 +580,19 @@ function NumberField({
   );
 }
 
-function SessionSummary({ record, onRestart }: { record: CoachSessionRecord; onRestart: () => void }) {
+type SaveState =
+  | { status: "idle" | "saving" | "saved" | "skipped" }
+  | { status: "error"; message: string };
+
+function SaveStatus({ state }: { state: SaveState }) {
+  if (state.status === "saving") return <p className="text-sm text-ink-300">Enregistrement de la séance…</p>;
+  if (state.status === "saved") return <p className="text-sm font-semibold text-lime-400">Séance enregistrée dans votre historique.</p>;
+  if (state.status === "skipped") return <p className="text-sm text-ink-300">Séance trop courte ou sans exercice reconnu : elle n&apos;est pas enregistrée.</p>;
+  if (state.status === "error") return <p className="text-sm font-semibold text-red-400">{state.message}</p>;
+  return null;
+}
+
+function SessionSummary({ record, saveState, onRestart }: { record: CoachSessionRecord; saveState: SaveState; onRestart: () => void }) {
   const entries = Object.entries(record.exercises).filter(([, reps]) => reps > 0);
   return (
     <div className="flex h-full min-h-[360px] flex-col justify-center gap-6 p-8 text-white lg:min-h-[560px]">
@@ -584,6 +617,7 @@ function SessionSummary({ record, onRestart }: { record: CoachSessionRecord; onR
       ) : (
         <p className="text-sm text-ink-300">Aucune répétition n&apos;a été comptée pendant cette séance.</p>
       )}
+      <SaveStatus state={saveState} />
       <div className="flex flex-wrap gap-3">
         <Button variant="secondary" onClick={onRestart}>
           <RotateCcw className="mr-2 h-4 w-4" />

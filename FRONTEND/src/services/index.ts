@@ -1,5 +1,5 @@
 import { apiClient } from "@/lib/api";
-import { AuthResponse, Gym, User, UserProfile, UserRole } from "@/types";
+import { FitnessGoal, User, UserProfile, UserRole } from "@/types";
 
 export interface RegisterPayload {
   email: string;
@@ -14,179 +14,141 @@ export interface LoginPayload {
   password: string;
 }
 
+/* ─── Format des données du backend Spring (/api/v1) ─────────────── */
+
+export type ApiObjectif = "PERTE_POIDS" | "PRISE_MASSE" | "MAINTIEN";
+
+interface ApiUser {
+  id: number;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: "ROLE_USER" | "ROLE_ADMIN" | string;
+  age?: number | null;
+  taille?: number | null;
+  poids?: number | null;
+  objectif?: ApiObjectif | null;
+}
+
+interface ApiAuthResponse extends ApiUser {
+  token: string;
+  tokenType: string;
+}
+
+interface ApiNutritionPlan {
+  bmr: number;
+  tdee: number;
+  targetCalories: number;
+  targetProteins: number;
+  targetCarbs: number;
+  targetFats: number;
+  objectif: ApiObjectif;
+  advice: string;
+}
+
+const GOAL_TO_API: Record<FitnessGoal, ApiObjectif> = {
+  WEIGHT_LOSS: "PERTE_POIDS",
+  MUSCLE_GAIN: "PRISE_MASSE",
+  MAINTENANCE: "MAINTIEN",
+};
+
+const GOAL_FROM_API: Record<ApiObjectif, FitnessGoal> = {
+  PERTE_POIDS: "WEIGHT_LOSS",
+  PRISE_MASSE: "MUSCLE_GAIN",
+  MAINTIEN: "MAINTENANCE",
+};
+
+export function roleFromApi(role: string): UserRole {
+  return role === "ROLE_ADMIN" ? "ADMIN" : "USER";
+}
+
+function mapUser(api: ApiUser, plan?: ApiNutritionPlan | null): User {
+  const profile: UserProfile = {
+    age: api.age ?? undefined,
+    height: api.taille ?? undefined,
+    weight: api.poids ?? undefined,
+    goal: api.objectif ? GOAL_FROM_API[api.objectif] : undefined,
+  };
+  if (plan) {
+    profile.dailyCalories = plan.targetCalories;
+    profile.dailyProtein = plan.targetProteins;
+    profile.dailyCarbs = plan.targetCarbs;
+    profile.dailyFat = plan.targetFats;
+    profile.bmr = plan.bmr;
+    profile.tdee = plan.tdee;
+    profile.advice = plan.advice;
+  }
+  return {
+    id: String(api.id),
+    name: `${api.firstName} ${api.lastName}`.trim(),
+    firstName: api.firstName,
+    lastName: api.lastName,
+    email: api.email,
+    role: roleFromApi(api.role),
+    profileCompleted: Boolean(api.age && api.taille && api.poids && api.objectif),
+    profile,
+  };
+}
+
+/** Valeurs provisoires envoyées à l'inscription : l'écran suivant (onboarding) les remplace. */
+const REGISTER_DEFAULTS = { age: 25, taille: 175, poids: 70, objectif: "MAINTIEN" as ApiObjectif };
+
+export interface AuthResult {
+  token: string;
+  user: User;
+}
+
 export const authService = {
-  login: async (credentials: LoginPayload): Promise<AuthResponse> => {
-    try {
-      // POST /api/auth/login -> { token, user: { id, name, email, role } }
-      const response = await apiClient.post<AuthResponse>("/auth/login", credentials);
-      return response.data;
-    } catch (error: any) {
-      // Si le backend Spring Boot n'est pas démarré (connection refused / timeout)
-      // permettre la connexion avec des comptes de démonstration
-      console.warn("Backend API indisponible ou erreur, utilisation du fallback mock demo:", error.message);
-      
-      const emailLower = credentials.email.toLowerCase();
-      let role: UserRole = "USER";
-      let name = "Thomas Dupont";
-      let firstName = "Thomas";
-      let lastName = "Dupont";
-      let profile: UserProfile = {
-        age: 28,
-        height: 178,
-        weight: 74,
-        goal: "MUSCLE_GAIN",
-        dailyCalories: 2000,
-        dailyProtein: 140,
-        dailyCarbs: 200,
-        dailyFat: 65,
-      };
-
-      if (emailLower.includes("admin")) {
-        role = "ADMIN";
-        name = "Alexandre Admin";
-        firstName = "Alexandre";
-        lastName = "Admin";
-        profile = {
-          age: 32,
-          height: 182,
-          weight: 80,
-          goal: "FITNESS",
-          dailyCalories: 2400,
-          dailyProtein: 160,
-          dailyCarbs: 250,
-          dailyFat: 70,
-        };
-      } else if (emailLower.includes("coach")) {
-        role = "COACH";
-        name = "Sarah Coach";
-        firstName = "Sarah";
-        lastName = "Coach";
-        profile = {
-          age: 29,
-          height: 170,
-          weight: 62,
-          goal: "FITNESS",
-          dailyCalories: 2100,
-          dailyProtein: 130,
-          dailyCarbs: 210,
-          dailyFat: 60,
-        };
-      } else if (emailLower.includes("owner") || emailLower.includes("gym")) {
-        role = "GYM_OWNER";
-        name = "Marc Salle";
-        firstName = "Marc";
-        lastName = "Salle";
-        profile = {
-          age: 40,
-          height: 185,
-          weight: 88,
-          goal: "MAINTENANCE",
-          dailyCalories: 2500,
-          dailyProtein: 160,
-          dailyCarbs: 260,
-          dailyFat: 75,
-        };
-      }
-
-      const mockUser: User = {
-        id: `usr-${role.toLowerCase()}-1`,
-        name,
-        firstName,
-        lastName,
-        email: credentials.email,
-        role,
-        profileCompleted: true,
-        profile,
-      };
-
-      return {
-        token: `demo-jwt-token-${role.toLowerCase()}-${Date.now()}`,
-        user: mockUser,
-      };
-    }
+  /** POST /auth/login */
+  login: async (credentials: LoginPayload): Promise<AuthResult> => {
+    const { data } = await apiClient.post<ApiAuthResponse>("/auth/login", credentials);
+    return { token: data.token, user: mapUser(data) };
   },
 
-  register: async (payload: RegisterPayload): Promise<AuthResponse> => {
-    try {
-      // POST /api/auth/register
-      const response = await apiClient.post<AuthResponse>("/auth/register", payload);
-      return response.data;
-    } catch (error: any) {
-      console.warn("Backend API indisponible, utilisation du fallback register:", error.message);
-      const newUser: User = {
-        id: "usr-" + Date.now(),
-        name: payload.name || `${payload.firstName || "Nouvel"} ${payload.lastName || "Utilisateur"}`,
-        firstName: payload.firstName || "Nouvel",
-        lastName: payload.lastName || "Utilisateur",
-        email: payload.email,
-        role: "USER",
-        profileCompleted: false,
-      };
-      return {
-        token: "demo-jwt-token-new-" + Date.now(),
-        user: newUser,
-      };
-    }
+  /** POST /auth/register */
+  register: async (payload: RegisterPayload): Promise<AuthResult> => {
+    const { data } = await apiClient.post<ApiAuthResponse>("/auth/register", {
+      firstName: payload.firstName,
+      lastName: payload.lastName || payload.firstName,
+      email: payload.email,
+      password: payload.password,
+      ...REGISTER_DEFAULTS,
+    });
+    return { token: data.token, user: { ...mapUser(data), profileCompleted: false } };
   },
 
+  /** GET /users/me + GET /nutrition/my-plan (objectifs calculés par le backend) */
   getProfile: async (): Promise<User> => {
-    try {
-      // GET /api/users/me
-      const response = await apiClient.get<User>("/users/me");
-      return response.data;
-    } catch (error: any) {
-      if (typeof window !== "undefined") {
-        const stored = localStorage.getItem("snf_user");
-        if (stored) return JSON.parse(stored);
-      }
-      return {
-        id: "usr-demo-1",
-        name: "Thomas Dupont",
-        firstName: "Thomas",
-        lastName: "Dupont",
-        email: "user@smartnutrifit.fr",
-        role: "USER",
-        profileCompleted: true,
-        profile: {
-          age: 28,
-          height: 178,
-          weight: 74,
-          goal: "MUSCLE_GAIN",
-          dailyCalories: 2000,
-          dailyProtein: 140,
-          dailyCarbs: 200,
-          dailyFat: 65,
-        },
-      };
-    }
+    const [me, plan] = await Promise.all([
+      apiClient.get<ApiUser>("/users/me"),
+      apiClient.get<ApiNutritionPlan>("/nutrition/my-plan").catch(() => null),
+    ]);
+    return mapUser(me.data, plan?.data);
   },
 
-  updateProfile: async (profileData: UserProfile): Promise<User> => {
-    try {
-      // PUT /api/users/me
-      const response = await apiClient.put<User>("/users/me", profileData);
-      return response.data;
-    } catch (error: any) {
-      const user = await authService.getProfile();
-      user.profile = profileData;
-      user.profileCompleted = true;
-      if (typeof window !== "undefined") {
-        localStorage.setItem("snf_user", JSON.stringify(user));
-      }
-      return user;
-    }
+  /** PUT /users/me */
+  updateProfile: async (profile: UserProfile & { firstName?: string; lastName?: string }): Promise<User> => {
+    await apiClient.put("/users/me", {
+      firstName: profile.firstName || undefined,
+      lastName: profile.lastName || undefined,
+      age: profile.age,
+      taille: profile.height,
+      poids: profile.weight,
+      objectif: profile.goal ? GOAL_TO_API[profile.goal] : undefined,
+    });
+    return authService.getProfile();
   },
 };
 
-export const gymService = {
-  getGyms: async (params?: { query?: string; city?: string }): Promise<Gym[]> => {
-    const response = await apiClient.get<Gym[]>("/gyms", { params });
-    return response.data;
-  },
-
-  getGymById: async (id: string): Promise<Gym> => {
-    const response = await apiClient.get<Gym>(`/gyms/${id}`);
-    return response.data;
-  },
-};
-
+/** Message d'erreur lisible à partir d'une réponse du backend */
+export function apiErrorMessage(error: unknown, fallback = "Une erreur est survenue."): string {
+  const err = error as { response?: { data?: { message?: string; validationErrors?: Record<string, string> } }; message?: string; code?: string };
+  const data = err?.response?.data;
+  if (data?.validationErrors) {
+    const first = Object.values(data.validationErrors)[0];
+    if (first) return first;
+  }
+  if (data?.message) return data.message;
+  if (err?.code === "ERR_NETWORK") return "Le serveur NutriFit (backend) ne répond pas. Vérifiez qu'il est démarré.";
+  return err?.message || fallback;
+}

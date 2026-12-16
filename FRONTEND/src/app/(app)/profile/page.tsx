@@ -15,7 +15,6 @@ import {
   Calendar,
   TrendingDown,
   Dumbbell,
-  HeartPulse,
   Flame,
   LogOut,
   RotateCcw,
@@ -27,6 +26,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/useAuth";
+import { apiErrorMessage } from "@/services";
 import { useToast } from "@/components/ui/toast";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -49,7 +49,7 @@ const profileSchema = z.object({
     .number({ invalid_type_error: "Veuillez entrer un poids valide" })
     .min(30, "Le poids minimum est de 30 kg")
     .max(300, "Veuillez entrer un poids valide en kg"),
-  goal: z.enum(["WEIGHT_LOSS", "MUSCLE_GAIN", "MAINTENANCE", "FITNESS"], {
+  goal: z.enum(["WEIGHT_LOSS", "MUSCLE_GAIN", "MAINTENANCE"], {
     required_error: "Veuillez choisir un objectif",
   }),
 });
@@ -80,14 +80,6 @@ const goalsList = [
     icon: Scale,
     color: "text-purple-600 dark:text-purple-400",
     borderActive: "border-tertiary bg-tertiary/5",
-  },
-  {
-    id: "FITNESS" as FitnessGoal,
-    title: "Remise en forme",
-    subtitle: "Endurance cardio, tonus & vitalité",
-    icon: HeartPulse,
-    color: "text-amber-600 dark:text-amber-400",
-    borderActive: "border-amber-500 bg-amber-500/5",
   },
 ];
 
@@ -127,7 +119,7 @@ export default function ProfilePage() {
       age: profile?.age || 28,
       height: profile?.height || 178,
       weight: profile?.weight || 74,
-      goal: profile?.goal || "FITNESS",
+      goal: profile?.goal || "MAINTENANCE",
     },
   });
 
@@ -135,27 +127,12 @@ export default function ProfilePage() {
 
   const onSubmit = async (data: ProfileFormData) => {
     try {
-      // Calcul des besoins caloriques indicatifs
-      let baseCalories = 2000;
-      if (data.goal === "WEIGHT_LOSS") baseCalories = Math.round(data.weight * 24);
-      else if (data.goal === "MUSCLE_GAIN") baseCalories = Math.round(data.weight * 32);
-      else if (data.goal === "MAINTENANCE") baseCalories = Math.round(data.weight * 28);
-      else baseCalories = Math.round(data.weight * 26);
-
-      const protein = Math.round(data.weight * 2);
-      const fat = Math.round((baseCalories * 0.25) / 9);
-      const carbs = Math.round((baseCalories - (protein * 4 + fat * 9)) / 4);
-
+      // Les objectifs nutritionnels sont recalculés par le backend à partir de ces données
       const updatedPayload: UserProfile = {
-        ...profile,
         age: data.age,
         height: data.height,
         weight: data.weight,
         goal: data.goal,
-        dailyCalories: baseCalories,
-        dailyProtein: protein,
-        dailyCarbs: carbs,
-        dailyFat: fat,
       };
 
       await updateProfile(updatedPayload);
@@ -169,7 +146,7 @@ export default function ProfilePage() {
       showToast({
         type: "error",
         title: "Erreur",
-        description: error.message || "Impossible de sauvegarder les modifications.",
+        description: apiErrorMessage(error, "Impossible de sauvegarder les modifications."),
       });
     }
   };
@@ -366,7 +343,7 @@ export default function ProfilePage() {
               <label className="text-xs font-semibold text-foreground">
                 Objectif principal
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {goalsList.map((g) => {
                   const Icon = g.icon;
                   const isSelected = selectedGoal === g.id;

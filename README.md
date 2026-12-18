@@ -1,5 +1,7 @@
 # NutriFit
 
+> **Pour lancer le projet (base de données, backend, frontend, IA) : voir [EXECUTION.md](EXECUTION.md).**
+
 Plateforme fitness et nutrition, organisée en **4 parties**, chacune dans son propre dossier.
 
 | Dossier | Rôle | Technologie | Doc |

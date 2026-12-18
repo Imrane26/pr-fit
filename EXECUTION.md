@@ -151,16 +151,16 @@ python -m venv .venv
 cd ..\..
 ```
 
-**Modèles de la détection de repas** : ils ne sont pas dans git (environ 450 Mo). Copier les 4 fichiers
-(clé USB) aux chemins indiqués dans `DETECTION_REPAS/INSTALLATION_MODELES_USB.md`, puis vérifier :
+**Modèles de la détection de repas** : ils ne sont pas dans git (environ 450 Mo) mais dans la release
+GitHub [`modeles-v1`](https://github.com/Imrane26/pr-fit/releases/tag/modeles-v1). Une seule commande, depuis
+la racine du projet, les télécharge, les range au bon endroit et vérifie qu'ils sont intacts :
 
 ```powershell
-cd DETECTION_REPAS\SmartNutriFit_FoodSeg
-.venv\Scripts\python -B verify_model_files.py
-cd ..\..
+python DETECTION_REPAS\telecharger_modeles.py
 ```
 
-Les 4 lignes doivent afficher `OK` (la ligne `OPTIONAL MISSING` est normale).
+Le message final doit être « Les 4 modèles sont en place ». Sans Internet, on peut aussi les copier à la
+main (clé USB) aux chemins indiqués dans `DETECTION_REPAS/INSTALLATION_MODELES_USB.md`.
 
 ### Lancement
 
@@ -213,5 +213,5 @@ npm run dev
 | `Cannot run program "docker"` | Docker Desktop n'est pas installé ou pas démarré. |
 | Connexion impossible, pages vides, ou « Backend injoignable » dans l'admin | Le backend n'est pas lancé, ou `NEXT_PUBLIC_API_URL` est faux dans `FRONTEND/.env.local`. |
 | « Service indisponible » sur Coach / Analyse | L'IA correspondante n'est pas lancée (`npm run dev:coach` / `npm run dev:repas`). |
-| « Modèles de détection manquants » | Copier les modèles, voir `DETECTION_REPAS/INSTALLATION_MODELES_USB.md`. |
+| « Modèles de détection manquants » | `python DETECTION_REPAS\telecharger_modeles.py` depuis la racine du projet. |
 | Repartir d'une base vide | `cd BACKEND; docker compose down -v` (**efface toutes les données**), puis relancer. |

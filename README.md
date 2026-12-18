@@ -50,6 +50,6 @@ Le dossier `FRONTEND/design/` contient les anciennes maquettes (export Google St
 
 ## Points d'attention
 
-- **Modèles de la détection de repas** : ils ne sont pas dans git (environ 450 Mo). Il faut copier les 4 fichiers (clé USB) aux chemins indiqués dans `DETECTION_REPAS/INSTALLATION_MODELES_USB.md`, puis vérifier avec `.venv\Scripts\python verify_model_files.py`.
+- **Modèles de la détection de repas** : ils ne sont pas dans git (environ 450 Mo). Ils sont dans la release GitHub `modeles-v1` : `python DETECTION_REPAS\telecharger_modeles.py` les télécharge et les vérifie.
 - **Modèles de FitMotion** : ils sont fournis dans `FitMotion/models/` et `FitMotion/artifacts/`.
 - **Secrets** : ne jamais committer de fichier `.env` ; seuls les `.env.example` sont suivis.
